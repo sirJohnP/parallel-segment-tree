@@ -14,5 +14,5 @@
 
 ## Последний замер
 
-| No | Sequantial | Parallel |
-| ---: | ---: | ---: |
+| No | Sequantial | Seq Batch | Parallel |
+| ---: | ---: | ---: | ---: |

@@ -1,30 +1,13 @@
 #include "seg_tree_par.h"
+#include "seg_tree_seq_batch.h"
 
 #include <parlay/parallel.h>
 #include <parlay/primitives.h>
 #include <parlay/sequence.h>
 
-QueryType from_size_t(std::size_t x) {
-    return static_cast<QueryType>(x);
-}
-
-SegmentTreePar::SegmentTreePar(std::vector<int>& a) {
-    size = get_size(a.size());
-    tree.resize(2 * size - 1);
-    get_ans.resize(a.size() + 1);
+SegmentTreePar::SegmentTreePar(std::vector<int>& a, std::size_t batch_size) : SegmentTreeSeqBatch(a.size()) {
+    queries.resize(2 * batch_size);
     build(a, 0, 0, size);
-}
-
-void SegmentTreePar::add(int l, int r, int v) {
-    add(l, r, v, 0, 0, size);
-}
-
-void SegmentTreePar::set(int i, int v) {
-    set(i, v, 0, 0, size);
-}
-
-long long SegmentTreePar::get(int l, int r) {
-    return get(l, r, 0, 0, size);
 }
 
 void SegmentTreePar::get(std::vector<Batch>&batch) {
@@ -40,15 +23,24 @@ void SegmentTreePar::get(std::vector<Batch>&batch) {
         MIN_SEGMENT_SIZE
     );
 
-    parlay::stable_sort_inplace(tmp_queries);
+    parlay::integer_sort_inplace(tmp_queries,
+        [](const Query& q) {
+            return static_cast<unsigned>(q.l);
+        }
+    );
 
-    queries = parlay::unique(tmp_queries);
-
-    int sz = queries.size();
-    // The suffix starting at n is empty, so get_ans[n] always stays zero.
-    if (sz > 0 && queries.back().l == static_cast<int>(get_ans.size() - 1)) {
-        --sz;
+    auto distinct = parlay::unique(tmp_queries);
+    if (queries.size() < distinct.size()) {
+        queries.resize(distinct.size());
     }
+    parlay::parallel_for(0, distinct.size(), 
+        [&](long i) {
+            queries[i] = distinct[i];
+        },
+        MIN_SEGMENT_SIZE
+    );
+
+    int sz = distinct.size();
 
     getq(0, sz, 0, 0, size);
     
@@ -81,11 +73,23 @@ void SegmentTreePar::add(std::vector<Batch>&batch) {
         MIN_SEGMENT_SIZE
     );
 
-    parlay::stable_sort_inplace(tmp_queries);
+    parlay::integer_sort_inplace(tmp_queries,
+        [](const Query& q) {
+            return static_cast<unsigned>(q.l);
+        }
+    );
 
-    queries = tmp_queries;
+    if (queries.size() < tmp_queries.size()) {
+        queries.resize(tmp_queries.size());
+    }
+    parlay::parallel_for(0, tmp_queries.size(), 
+        [&](long i) {
+            queries[i] = tmp_queries[i];
+        },
+        MIN_SEGMENT_SIZE
+    );
 
-    addq(0, queries.size(), 0, 0, size);
+    addq(0, tmp_queries.size(), 0, 0, size);
 }
 
 void SegmentTreePar::set(std::vector<Batch>&batch) {
@@ -98,40 +102,27 @@ void SegmentTreePar::set(std::vector<Batch>&batch) {
         MIN_SEGMENT_SIZE
     );
 
-    parlay::stable_sort_inplace(tmp_queries);
+    parlay::integer_sort_inplace(tmp_queries,
+        [](const Query& q) {
+            return static_cast<unsigned>(q.l);
+        }
+    );
     parlay::reverse_inplace(tmp_queries);
 
-    queries = parlay::unique(tmp_queries);
-    parlay::reverse_inplace(queries);
+    auto distinct = parlay::unique(tmp_queries);
 
-    setq(0, queries.size(), 0, 0, size);
+    if (queries.size() < distinct.size()) {
+        queries.resize(distinct.size());
+    }
+    parlay::parallel_for(0, distinct.size(), 
+        [&](long i) {
+            queries[i] = distinct[distinct.size() - 1 - i];
+        },
+        MIN_SEGMENT_SIZE
+    );
+
+    setq(0, distinct.size(), 0, 0, size);
     
-}
-
-void SegmentTreePar::push(int x, int lx, int rx) {
-    if (rx - lx > 1) {
-        tree[2 * x + 1].sum += tree[x].add * (rx - lx) / 2;
-        tree[2 * x + 1].add += tree[x].add;
-        tree[2 * x + 2].sum += tree[x].add * (rx - lx) / 2;
-        tree[2 * x + 2].add += tree[x].add;
-    }
-    tree[x].add = 0;
-}
-
-int SegmentTreePar::partition(int lq, int rq, int x, int m) {
-    if (rq <= lq || queries[lq].l >= m) {
-        return -1;
-    }
-
-    while (rq - lq > 1) {
-        int mq = (rq + lq) / 2;
-        if (queries[mq].l < m) {
-            lq = mq;
-        } else {
-            rq = mq;
-        }
-    }
-    return lq;
 }
 
 void SegmentTreePar::getq(int lq, int rq, int x, int lx, int rx) {
@@ -143,11 +134,8 @@ void SegmentTreePar::getq(int lq, int rq, int x, int lx, int rx) {
         return;
     }
 
-    if (rx - lx == 1) {
-        parlay::parallel_for(lq, rq, 
-            [&](long i) {queries[i].v += tree[x].sum;},
-            MIN_SEGMENT_SIZE
-        );
+    if (rq - lq <= MIN_SEGMENT_SIZE) {
+        SegmentTreeSeqBatch::getq(lq, rq, x, lx, rx);
         return;
     }
 
@@ -160,7 +148,8 @@ void SegmentTreePar::getq(int lq, int rq, int x, int lx, int rx) {
             if (queries[i].l < m) {
                 queries[i].v += tree[2 * x + 2].sum;
             }
-        }
+        },
+        MIN_SEGMENT_SIZE
     );
 
     int mq = partition(lq, rq, x, m);
@@ -174,12 +163,15 @@ void SegmentTreePar::getq(int lq, int rq, int x, int lx, int rx) {
     }
 }
 
-long long accumulate(parlay::sequence<Query>&queries, int lq, int rq, int m) {
-    if (rq - lq < 1) {
-        return 0;
-    }
-    if (rq - lq == 1) {
-        return queries[lq].l < m ? queries[lq].v : 0;
+static long long accumulate(const std::vector<Query>&queries, int lq, int rq, int m) {
+    if (rq - lq <= MIN_SEGMENT_SIZE) {
+        long long add_su = 0;
+        for (std::size_t i = lq; i < rq; i++) {
+            if (queries[i].l < m) {
+                add_su += queries[i].v;
+            }
+        }
+        return add_su;
     }
 
     int mq = (rq + lq) / 2;
@@ -202,8 +194,8 @@ void SegmentTreePar::addq(int lq, int rq, int x, int lx, int rx) {
         return;
     }
 
-    if (rx - lx == 1) {
-        tree[x].sum += accumulate(queries, lq, rq, size);
+    if (rx - lx == 1 || rq - lq <= MIN_SEGMENT_SIZE) {
+        SegmentTreeSeqBatch::addq(lq, rq, x, lx, rx);
         return;
     }
 
@@ -233,8 +225,8 @@ void SegmentTreePar::setq(int lq, int rq, int x, int lx, int rx) {
     if (rq <= lq) {
         return;
     }
-    if (rq - lq == 1) {
-        set(queries[lq].l, queries[lq].v, x, lx, rx);
+    if (rq - lq <= MIN_SEGMENT_SIZE) {
+        SegmentTreeSeqBatch::setq(lq, rq, x, lx, rx);
         return;
     }
 
@@ -335,13 +327,13 @@ long long SegmentTreePar::get(int l, int r, int x, int lx, int rx) {
     int m = (rx + lx) / 2;
     long long left_res, right_res;
     if (rx - lx <= MIN_SEGMENT_SIZE) {
-            parlay::par_do(
+        left_res = get(l, r, 2 * x + 1, lx, m);
+        right_res = get(l, r, 2 * x + 2, m, rx);
+    } else {
+        parlay::par_do(
             [&]{left_res = get(l, r, 2 * x + 1, lx, m);},
             [&]{right_res = get(l, r, 2 * x + 2, m, rx);}
         );
-    } else {
-        left_res = get(l, r, 2 * x + 1, lx, m);
-        right_res = get(l, r, 2 * x + 2, m, rx);
     }
     return left_res + right_res;
 }

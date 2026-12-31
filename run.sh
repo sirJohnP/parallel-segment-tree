@@ -17,13 +17,18 @@ for i in 1 2 3 4 5; do
     echo "$res_seq" >> "$results_dir/seq"
 
     echo "$i seq: $res_seq"
+
+    res_batch_seq=$("$bin_dir/quick_sort" bseq)
+    echo "$res_batch_seq" >> "$results_dir/bseq"
+
+    echo "$i bseq: $res_batch_seq"
     
     res_par=$(PARLAY_NUM_THREADS=4 "$bin_dir/quick_sort" par)
     echo "$res_par" >> "$results_dir/blocks"
 
     echo "$i par: $res_par"
 
-    printf "| %d | %s | %s |\n" $i $res_seq $res_par >> README.md
+    printf "| %d | %s | %s | %s |\n" $i $res_seq $res_batch_seq $res_par >> README.md
 done
 
 LC_ALL=C awk '
@@ -33,11 +38,13 @@ LC_ALL=C awk '
     }
     END {
         seq = sum[ARGV[1]] / count[ARGV[1]]
+        seq_batch = sum[ARGV[3]] / count[ARGV[3]]
         blocks = sum[ARGV[2]] / count[ARGV[2]]
 
-        printf "| Mean | %.2f | %.2f |\n", seq, blocks
+        printf "| Mean | %.2f | %.2f | %.2f | \n", seq, seq_batch, blocks
         printf "\n"
-        printf "Speedup — %.2fx\n", seq / blocks
+        printf "Speedup seq - %.2fx\n", seq / blocks
+        printf "Speedup seq batch - %.2fx\n", seq_batch / blocks
         
     }
-' "$results_dir/seq" "$results_dir/blocks" >> README.md
+' "$results_dir/seq" "$results_dir/blocks" "$results_dir/bseq" >> README.md

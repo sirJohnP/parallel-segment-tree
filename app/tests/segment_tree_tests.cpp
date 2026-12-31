@@ -1,5 +1,6 @@
 #include "seg_tree_par.h"
 #include "seg_tree_seq.h"
+#include "seg_tree_seq_batch.h"
 
 #include <algorithm>
 #include <climits>
@@ -91,19 +92,20 @@ void test_single_queries() {
     }
 }
 
+template<class Tree>
 void test_batches() {
     for (int n : {1, 5, 8, 2049}) {
         std::vector<int> input(n, 3);
-        SegmentTreePar tree(input);
+        Tree instance(input);
+        SegmentTreeSeqBatch& tree = instance;
         Values values(input.begin(), input.end());
         std::vector<Batch> empty;
         tree.get(empty);
         tree.add(empty);
         tree.set(empty);
 
-        std::vector<Batch> reads{{n - 1, n, 0, GET}, {0, n, 0, GET},
-                                 {n, n, 0, GET}, {0, n, 0, GET}};
-        for (int i = 0; i < n; ++i) {
+        std::vector<Batch> reads{{0, n - 1, 0, GET}, {0, 0, 0, GET}, {0, n - 1, 0, GET}};
+        for (int i = 0; i + 1 < n; ++i) {
             reads.emplace_back(i, i + 1, 0, GET);
         }
         auto check_reads = [&](int step) {
@@ -145,6 +147,19 @@ void test_batches() {
 
         reads = {{0, n / 2, 0, GET}, {n / 3, n - 1, 0, GET}};
         check_reads(3);
+
+        sets.clear();
+        for (int i = 1; i <= 17; ++i) {
+            sets.emplace_back(0, 1, i, SET);
+        }
+        tree.set(sets);
+        values[0] = 17;
+        adds = {{0, 1, INT_MIN, ADD}};
+        tree.add(adds);
+        values[0] += INT_MIN;
+        SegmentTreeSeq& base = tree;
+        check(values, 0, 1, base.get(0, 1), 4);
+        check(values, 0, n, base.get(0, n), 4);
     }
 }
 
@@ -157,9 +172,12 @@ int main(int argc, char* argv[]) {
     } else if (mode == "par") {
         test_single_queries<SegmentTreePar>();
     } else if (mode == "batch") {
-        test_batches();
+        test_batches<SegmentTreePar>();
+    } else if (mode == "bseq") {
+        test_single_queries<SegmentTreeSeqBatch>();
+        test_batches<SegmentTreeSeqBatch>();
     } else {
-        std::cerr << "Usage: " << argv[0] << " <seq|par|batch>\n";
+        std::cerr << "Usage: " << argv[0] << " <seq|par|batch|bseq>\n";
         return EXIT_FAILURE;
     }
 }

@@ -1,95 +1,36 @@
 #pragma once
 
-#include <parlay/sequence.h>
-#include <vector>
+#include "batch.h"
+#include "seg_tree_seq_batch.h"
 
 inline constexpr int MIN_SEGMENT_SIZE = 1'000;
 
-enum QueryType {
-    GET,
-    SET,
-    ADD
-};
+struct SegmentTreePar : public SegmentTreeSeqBatch {
+protected:
+    void build(std::vector<int>&a, int x, int lx, int rx) override;
 
-QueryType from_size_t(std::size_t x);
+    void addq(int lq, int rq, int x, int lx, int rx) override;
 
-struct Query {
-    int l;
-    long long v;
-    QueryType type;
+    void setq(int lq, int rq, int x, int lx, int rx) override;
 
-    Query() {}
-
-    Query(int l, long long v, QueryType type) : l(l), v(v), type(type) {}
-
-    friend bool operator<(const Query&l, const Query&r) {
-        return l.l < r.l;
-    }
-
-    friend bool operator==(const Query&l, const Query&r) {
-        return l.l == r.l;
-    }
-
-    friend bool operator!=(const Query&l, const Query&r) {
-        return !(l == r);
-    }
-};
-
-struct Batch {
-    int l, r;
-    long long v;
-    QueryType type;
-
-    Batch() {}
-
-    Batch(int l, int r, long long v, QueryType type) : l(l), r(r), v(v), type(type) {}
-
-    Batch(Query&l, Query&r) : l(l.l), r(r.l), v(l.v), type(l.type) {}
-};
-
-class SegmentTreePar {
-    struct Node {
-        long long sum = 0;
-        long long add = 0;
-    };
-
-    std::vector<Node> tree;
-    parlay::sequence<Query> queries;
-    std::vector<long long> get_ans;
-    int size;
-
-    int partition(int lq, int rq, int x, int m);
-
-    void build(std::vector<int>&a, int x, int lx, int rx);
-
-    void push(int x, int lx, int rx);
-
-    void add(int l, int r, long long v, int x, int lx, int rx);
-
-    void addq(int lq, int rq, int x, int lx, int rx);
-
-    void set(int i, int v, int x, int lx, int rx);
-
-    void setq(int lq, int rq, int x, int lx, int rx);
-
-    long long get(int l, int r, int x, int lx, int rx);
-
-    void getq(int lq, int rq, int x, int lx, int rx);
+    void getq(int lq, int rq, int x, int lx, int rx) override;
 
 public:
-    SegmentTreePar(std::vector<int>&a);
+    SegmentTreePar(std::vector<int>&a, std::size_t batch_size = 0);
 
-    void add(int l, int r, int v);
+    using SegmentTreeSeqBatch::add;
+    using SegmentTreeSeqBatch::set;
+    using SegmentTreeSeqBatch::get;
 
-    void add(std::vector<Batch>&batch);
+    void add(int l, int r, long long v, int x, int lx, int rx) override;
 
-    void set(int i, int v);
+    void set(int i, int v, int x, int lx, int rx) override;
 
-    void set(std::vector<Batch>&batch);
+    long long get(int l, int r, int x, int lx, int rx) override;
 
-    long long get(int l, int r);
+    void add(std::vector<Batch>&batch) override;
 
-    void get(std::vector<Batch>&batch);
+    void set(std::vector<Batch>&batch) override;
+
+    void get(std::vector<Batch>&batch) override;
 };
-
-int get_size(int n);

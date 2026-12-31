@@ -1,5 +1,6 @@
 #include "seg_tree_par.h"
 #include "seg_tree_seq.h"
+#include "seg_tree_seq_batch.h"
 
 #include <random>
 
@@ -10,7 +11,7 @@
 
 std::mt19937 gen{67};
 
-const int ARRAY_SIZE = 1e8;
+const int ARRAY_SIZE = 1e7;
 const int BATCH_SIZE = 5e5;
 
 int main(int argc, char* argv[]) {
@@ -29,13 +30,34 @@ int main(int argc, char* argv[]) {
             int r = std::max(x, y) + 1;
 
             int v = gen();
-            batches[i][j] = Batch(l, r, v, from_size_t(i));
+            batches[i][j] = Batch(l, r, v, static_cast<QueryType>(i));
         }
     }
 
     auto start = std::chrono::steady_clock::now();
     if (argv[1][0] == 'p') {
-        SegmentTreePar sg(a);
+        SegmentTreePar sg(a, BATCH_SIZE);
+
+        start = std::chrono::steady_clock::now();
+
+        for (int i = 0; i < 3; i++) {
+            switch (static_cast<QueryType>(i)) {
+                case GET:
+                    sg.get(batches[i]);
+                    break;
+                case ADD:
+                    sg.add(batches[i]);
+                    break;
+                case SET:
+                    sg.set(batches[i]);
+                    break;
+
+            };
+        }
+    } else if (argv[1][0] == 'b') {
+        SegmentTreeSeqBatch sg(a);
+
+        start = std::chrono::steady_clock::now();
 
         for (int i = 0; i < 3; i++) {
             switch (static_cast<QueryType>(i)) {
@@ -54,6 +76,8 @@ int main(int argc, char* argv[]) {
     } else {
         SegmentTreeSeq sg(a);
 
+        start = std::chrono::steady_clock::now();
+
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < BATCH_SIZE; j++) {
                 switch (batches[i][j].type) {
@@ -69,8 +93,6 @@ int main(int argc, char* argv[]) {
                 }
             }
         }
-
-        // quick_sort_seq(a);
     }
     std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
 

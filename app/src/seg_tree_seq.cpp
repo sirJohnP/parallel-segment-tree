@@ -8,9 +8,12 @@ int get_size(int n) {
     return size;
 }
 
-SegmentTreeSeq::SegmentTreeSeq(std::vector<int>& a) {
-    size = get_size(a.size());
+SegmentTreeSeq::SegmentTreeSeq(int n) {
+    size = get_size(n);
     tree.resize(2 * size - 1);
+}
+
+SegmentTreeSeq::SegmentTreeSeq(std::vector<int>& a) : SegmentTreeSeq(a.size()) {
     build(a, 0, 0, size);
 }
 
@@ -50,7 +53,7 @@ void SegmentTreeSeq::push(int x, int lx, int rx) {
     tree[x].add = 0;
 }
 
-void SegmentTreeSeq::add(int l, int r, int v, int x, int lx, int rx) {
+void SegmentTreeSeq::add(int l, int r, long long v, int x, int lx, int rx) {
     if (rx <= l || r <= lx) {
         return;
     }
